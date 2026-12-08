@@ -70,7 +70,7 @@ struct APIClient {
 
     // MARK: - 底层请求
 
-    private func request<T: ChannelDecodable>(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> T {
+    private func request<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> T {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
         let basePath = baseURL.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let joined = "/" + [basePath, "api", path].filter { !$0.isEmpty }.joined(separator: "/")
