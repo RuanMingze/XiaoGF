@@ -454,7 +454,7 @@ final class SessionStore: ObservableObject {
     // MARK: - 写：清单维护（家长端）
 
     func saveTask(_ task: ChoreTask?, name: String, icon: String, cat: Category,
-                  points: Int, repeatRule: RepeatRule, forceApproval: Bool) async throws {
+                  points: Int, repeatRule: RepeatRule, forceApproval: Bool) async {
         guard let baseURL = AppConfig.baseURL, let token = session?.token else { return }
         let client = APIClient(baseURL: baseURL, token: token)
         do {
@@ -508,7 +508,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    func saveReward(_ reward: Reward?, name: String, icon: String, cost: Int) async throws {
+    func saveReward(_ reward: Reward?, name: String, icon: String, cost: Int) async {
         guard let baseURL = AppConfig.baseURL, let token = session?.token else { return }
         let client = APIClient(baseURL: baseURL, token: token)
         do {
@@ -556,7 +556,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    func saveMember(_ member: Member?, name: String, avatar: String) async throws {
+    func saveMember(_ member: Member?, name: String, avatar: String) async {
         guard let baseURL = AppConfig.baseURL, let token = session?.token else { return }
         let client = APIClient(baseURL: baseURL, token: token)
         do {
