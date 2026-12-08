@@ -1,262 +1,198 @@
 import SwiftUI
 
-/// 所有 sheet 的外壳：顶部拖动条 + 标题 + 玻璃底 + 底部安全区。
+/// 所有底部弹层的统一外壳：拖动条 + 标题 + 玻璃背景。
 struct SheetShell<Content: View>: View {
     let title: String
     var subtitle: String? = nil
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder var content: () -> Content
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ZStack {
-            theme.background
-                .ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Capsule()
-                        .fill(theme.ink.opacity(0.18))
-                        .frame(width: 38, height: 5)
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, 12)
-                    Text(title)
-                        .font(.xgf(19, .bold))
-                        .foregroundStyle(theme.ink)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.xgf(12))
-                            .foregroundStyle(theme.inkTertiary)
-                    }
+        VStack(spacing: 12) {
+            Capsule()
+                .fill(theme.inkTertiary.opacity(0.35))
+                .frame(width: 36, height: 4)
+                .padding(.top, 8)
+
+            VStack(spacing: 3) {
+                Text(title)
+                    .font(.xgf(17, .bold))
+                    .foregroundStyle(theme.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.xgf(11.5))
+                        .foregroundStyle(theme.inkTertiary)
+                        .multilineTextAlignment(.center)
                 }
-                .padding(.horizontal, Metric.gutter)
-                .padding(.top, 14)
-                .padding(.bottom, 6)
-                content()
             }
+
+            content()
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(ZStack { AppBackground(); theme.background.opacity(0.32) })
     }
 }
 
-/// 输入框外框，保证键盘弹出时不被遮。
 struct FieldBox<Content: View>: View {
-    let label: String
-    @ViewBuilder let content: () -> Content
-
+    @ViewBuilder var content: () -> Content
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.xgf(11.5, .semibold))
-                .foregroundStyle(theme.inkTertiary)
-            content()
-                .font(.xgf(14))
-                .foregroundStyle(theme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: Metric.radiusSmall, style: .continuous)
-                        .fill(theme.ink.opacity(0.05))
-                )
-        }
+        content()
+            .font(.xgf(14))
+            .foregroundStyle(theme.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(theme.surface.opacity(0.92)))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
     }
 }
 
-// MARK: - 加减分
+// MARK: - 手动加减分
 
 struct AdjustSheet: View {
+    @ObservedObject var store: SessionStore
     let member: Member
 
-    @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
+    @State private var sign: Int = 1
+    @State private var amount: Int = 1
+    @State private var reason: String = ""
+    @State private var busy = false
 
-    @State private var positive = true
-    @State private var points = 1
-    @State private var title = ""
-    @State private var working = false
+    private let quickValues = [1, 2, 3, 5, 10]
 
-    private let quickPoints = [1, 2, 3, 5, 10]
+    private var valid: Bool {
+        amount > 0 && !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
-        SheetShell(title: positive ? "给 \(member.name) 加分" : "给 \(member.name) 扣分") {
-            ScrollView {
-                VStack(spacing: 16) {
-                    HStack(spacing: 0) {
-                        segment("加分", active: positive) {
-                            positive = true
-                            points = abs(points)
-                        }
-                        segment("扣分", active: !positive) {
-                            positive = false
-                            points = abs(points)
-                        }
-                    }
-                    .padding(3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(theme.ink.opacity(0.06))
-                    )
-
-                    HStack(spacing: 14) {
-                        Button {
-                            points = max(1, points - 1)
-                        } label: {
-                            Image(systemName: "minus.circle")
-                                .font(.system(size: 26, weight: .regular))
-                                .foregroundStyle(theme.inkSecondary)
-                        }
-                        .buttonStyle(PressableStyle())
-                        VStack(spacing: 0) {
-                            Text("\(points)")
-                                .font(.xgf(34, .bold))
-                                .foregroundStyle(positive ? theme.accent : theme.warn)
-                                .contentTransition(.numericText())
-                            Text("分")
-                                .font(.xgf(11))
-                                .foregroundStyle(theme.inkTertiary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        Button {
-                            points = min(50, points + 1)
-                        } label: {
-                            Image(systemName: "plus.circle")
-                                .font(.system(size: 26, weight: .regular))
-                                .foregroundStyle(theme.inkSecondary)
-                        }
-                        .buttonStyle(PressableStyle())
-                    }
-                    .padding(.vertical, 6)
-
-                    HStack(spacing: 8) {
-                        ForEach(quickPoints, id: \.self) { value in
-                            Button {
-                                points = value
-                            } label: {
-                                Text("\(value)")
-                                    .font(.xgf(13, .semibold))
-                                    .foregroundStyle(points == value ? theme.onAccent : theme.inkSecondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(points == value ? theme.accent : theme.ink.opacity(0.06))
-                                    )
-                            }
-                            .buttonStyle(PressableStyle())
-                        }
-                    }
-
-                    FieldBox(label: "事由（可不填）") {
-                        TextField("比如：主动倒垃圾", text: $title)
-                            .textInputAutocapitalization(.never)
-                            .onChange(of: title) { _, value in
-                                if value.count > 40 {
-                                    title = String(value.prefix(40))
-                                }
-                            }
-                    }
-
-                    PrimaryButton(
-                        title: positive ? "加 \(points) 分" : "扣 \(points) 分",
-                        busy: working
-                    ) {
-                        working = true
-                        Task {
-                            let signed = positive ? points : -points
-                            await store.adjust(
-                                member: member,
-                                points: signed,
-                                title: title.isEmpty ? (positive ? "家长加分" : "家长扣分") : title,
-                                icon: positive ? "⭐️" : "⚠️"
-                            )
-                            working = false
-                            dismiss()
-                        }
-                    }
-                    .padding(.top, 4)
+        SheetShell(title: "给 \(member.name) 加减分", subtitle: "写清原因，孩子端也能看到这条") {
+            VStack(spacing: 14) {
+                HStack(spacing: 8) {
+                    signButton(title: "加分", value: 1)
+                    signButton(title: "扣分", value: -1)
+                    Spacer()
+                    Text("\(sign > 0 ? "+" : "-")\(amount)")
+                        .font(.xgf(20, .bold))
+                        .foregroundStyle(sign > 0 ? theme.accent : theme.warn)
+                        .contentTransition(.numericText())
                 }
-                .padding(.horizontal, Metric.gutter)
-                .padding(.top, 6)
-                .padding(.bottom, 24)
+
+                HStack(spacing: 8) {
+                    ForEach(quickValues, id: \.self) { value in
+                        Button {
+                            amount = value
+                        } label: {
+                            Text("\(value)")
+                                .font(.xgf(13, .semibold))
+                                .foregroundStyle(amount == value ? theme.onAccent : theme.inkSecondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(amount == value ? theme.accent : theme.surface.opacity(0.7))
+                                )
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
+                }
+
+                Stepper("自定义分数", value: $amount, in: 1...999)
+                    .font(.xgf(12))
+                    .foregroundStyle(theme.inkSecondary)
+                    .tint(theme.accent)
+
+                FieldBox {
+                    TextField("原因，比如：主动帮妹妹整理书包", text: $reason)
+                        .onChange(of: reason) { _, value in
+                            if value.count > 40 { reason = String(value.prefix(40)) }
+                        }
+                }
+
+                PrimaryButton(title: "确认\(sign > 0 ? "加分" : "扣分")", enabled: valid, busy: busy) {
+                    busy = true
+                    let points = sign * amount
+                    Task {
+                        await store.adjust(member: member, points: points, title: reason, icon: sign > 0 ? "✨" : "⚖️")
+                        await MainActor.run { busy = false }
+                    }
+                }
             }
-            .scrollIndicators(.hidden)
         }
     }
 
-    private func segment(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func signButton(title: String, value: Int) -> some View {
+        let active = sign == value
+        return Button {
+            sign = value
+        } label: {
             Text(title)
                 .font(.xgf(13, .semibold))
-                .foregroundStyle(active ? theme.ink : theme.inkTertiary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
+                .foregroundStyle(active ? theme.onAccent : theme.inkSecondary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
                 .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(active ? theme.background : Color.clear)
+                    Capsule().fill(active ? (value > 0 ? theme.accent : theme.warn) : theme.surface.opacity(0.7))
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 }
 
 // MARK: - 补记
 
 struct MakeupSheet: View {
+    @ObservedObject var store: SessionStore
     let member: Member
 
-    @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
+    @State private var taskId: String = ""
+    @State private var dayOffset: Int = 1
+    @State private var note: String = ""
+    @State private var busy = false
 
-    @State private var selectedTask: ChoreTask?
-    @State private var dayOffset = 1
-    @State private var note = ""
-    @State private var working = false
+    private var selectedTask: ChoreTask? {
+        store.tasks.first { $0.id == taskId }
+    }
 
-    private let columns = [GridItem(.adaptive(minimum: 92), spacing: 8)]
+    private var dayKey: String { DayKey.shift(DayKey.today(), by: -dayOffset) }
 
-    private var availableDays: [(offset: Int, key: String, label: String)] {
-        (1...7).map { offset in
-            (offset, DayKey.offset(-offset), DayKey.offsetLabel(-offset))
-        }
+    private var offsets: [(Int, String)] {
+        (1...7).map { ($0, DayKey.display(DayKey.shift(DayKey.today(), by: -$0))) }
     }
 
     var body: some View {
-        SheetShell(title: "给 \(member.name) 补记", subtitle: "补记会进待确认，家长审一下才算") {
+        SheetShell(title: "补记一件事", subtitle: "给 \(member.name) 补上之前忘了记的") {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("选一个任务")
-                        .font(.xgf(11.5, .semibold))
-                        .foregroundStyle(theme.inkTertiary)
-                    if store.tasks.isEmpty {
-                        EmptyState(icon: "🗒️", title: "还没有任务", detail: "先去清单里加一个")
-                    } else {
-                        LazyVGrid(columns: columns, spacing: 8) {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("哪件事")
+                            .font(.xgf(11.5, .semibold))
+                            .foregroundStyle(theme.inkSecondary)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                             ForEach(store.tasks) { task in
                                 Button {
-                                    selectedTask = task
+                                    taskId = task.id
                                 } label: {
-                                    VStack(spacing: 4) {
+                                    HStack(spacing: 8) {
                                         Text(task.icon)
-                                            .font(.system(size: 22))
+                                            .font(.system(size: 16))
                                         Text(task.name)
-                                            .font(.xgf(11.5, .medium))
-                                            .foregroundStyle(theme.ink)
+                                            .font(.xgf(12, .medium))
+                                            .foregroundStyle(taskId == task.id ? theme.onAccent : theme.ink)
                                             .lineLimit(1)
-                                        Text("+ \(task.points)")
-                                            .font(.xgf(10.5, .semibold))
-                                            .foregroundStyle(theme.accent)
+                                        Spacer(minLength: 0)
                                     }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 9)
                                     .background(
-                                        RoundedRectangle(cornerRadius: Metric.radiusSmall, style: .continuous)
-                                            .fill(selectedTask?.id == task.id ? theme.accent.opacity(0.16) : theme.ink.opacity(0.05))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: Metric.radiusSmall, style: .continuous)
-                                            .stroke(selectedTask?.id == task.id ? theme.accent.opacity(0.6) : Color.clear, lineWidth: 1)
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(taskId == task.id ? theme.accent : theme.surface.opacity(0.7))
                                     )
                                 }
                                 .buttonStyle(PressableStyle())
@@ -264,63 +200,42 @@ struct MakeupSheet: View {
                         }
                     }
 
-                    Text("哪天做的")
-                        .font(.xgf(11.5, .semibold))
-                        .foregroundStyle(theme.inkTertiary)
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 7) {
-                            ForEach(availableDays, id: \.offset) { day in
-                                Button {
-                                    dayOffset = day.offset
-                                } label: {
-                                    Text(day.label)
-                                        .font(.xgf(12, .medium))
-                                        .foregroundStyle(dayOffset == day.offset ? theme.onAccent : theme.inkSecondary)
-                                        .padding(.horizontal, 11)
-                                        .padding(.vertical, 7)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                                .fill(dayOffset == day.offset ? theme.accent : theme.ink.opacity(0.06))
-                                        )
-                                }
-                                .buttonStyle(PressableStyle())
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("补哪一天")
+                            .font(.xgf(11.5, .semibold))
+                            .foregroundStyle(theme.inkSecondary)
+                        Picker("日期", selection: $dayOffset) {
+                            ForEach(offsets, id: \.0) { item in
+                                Text(item.1).tag(item.0)
                             }
                         }
-                        .padding(.horizontal, 1)
+                        .pickerStyle(.segmented)
                     }
-                    .scrollIndicators(.hidden)
 
-                    FieldBox(label: "备注（可不填）") {
-                        TextField("比如：那天做的没来得及记", text: $note, axis: .vertical)
-                            .lineLimit(2...4)
+                    FieldBox {
+                        TextField("备注，可留空", text: $note)
                             .onChange(of: note) { _, value in
-                                if value.count > 60 {
-                                    note = String(value.prefix(60))
-                                }
+                                if value.count > 60 { note = String(value.prefix(60)) }
                             }
                     }
 
-                    PrimaryButton(title: "提交补记", enabled: selectedTask != nil, busy: working) {
+                    if let task = selectedTask {
+                        Text("补记会进待确认，确认后 \(task.points) 分才入账")
+                            .font(.xgf(11))
+                            .foregroundStyle(theme.inkTertiary)
+                    }
+
+                    PrimaryButton(title: "提交补记", enabled: selectedTask != nil, busy: busy) {
                         guard let task = selectedTask else { return }
-                        working = true
+                        busy = true
                         Task {
-                            await store.makeUp(
-                                task: task,
-                                member: member,
-                                dayKey: DayKey.offset(-dayOffset),
-                                note: note
-                            )
-                            working = false
-                            dismiss()
+                            await store.makeUp(task: task, member: member, dayKey: dayKey, note: note)
+                            await MainActor.run { busy = false }
                         }
                     }
-                    .padding(.top, 4)
                 }
-                .padding(.horizontal, Metric.gutter)
-                .padding(.top, 6)
-                .padding(.bottom, 24)
+                .padding(.bottom, 8)
             }
-            .scrollIndicators(.hidden)
         }
     }
 }
@@ -328,556 +243,487 @@ struct MakeupSheet: View {
 // MARK: - 孩子详情
 
 struct MemberDetailSheet: View {
+    @ObservedObject var store: SessionStore
     let member: Member
 
-    @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
-
-    @State private var adjust = false
-    @State private var makeup = false
+    @State private var showAdjust = false
+    @State private var showMakeup = false
 
     private var records: [ScoreRecord] {
-        (store.snapshot?.records ?? []).filter { $0.memberId == member.id }
+        (store.snapshot?.records ?? []).filter { $0.memberId == member.id }.prefix(8).map { $0 }
     }
 
     var body: some View {
-        SheetShell(title: member.name, subtitle: member.avatar) {
-            ScrollView {
-                VStack(spacing: 16) {
-                    HStack(spacing: 10) {
-                        metricBox("当前积分", value: "\(store.score(member))").foregroundStyle(theme.accent)
-                        metricBox("连续天数", value: "\(store.streak(member).streak)")
-                        metricBox("待确认", value: "\(records.filter { $0.status == "pending" }.count)")
-                    }
+        SheetShell(title: "\(member.avatar) \(member.name)") {
+            VStack(spacing: 14) {
+                HStack(spacing: 0) {
+                    infoCell(title: "积分", value: "\(store.score(member))")
+                    Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1, height: 26)
+                    infoCell(title: "连续", value: "\(store.streak(member).streak) 天")
+                    Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1, height: 26)
+                    infoCell(title: "待确认", value: "\(pendingCount) 条")
+                }
+                .padding(.vertical, 4)
 
-                    HStack(spacing: 10) {
-                        SecondaryButton(title: "加减分") { adjust = true }
-                        SecondaryButton(title: "补记") { makeup = true }
-                    }
+                HStack(spacing: 10) {
+                    SecondaryButton(title: "加减分") { showAdjust = true }
+                    SecondaryButton(title: "补记") { showMakeup = true }
+                }
 
-                    VStack(spacing: 8) {
-                        SectionHeader(title: "最近记录")
-                        if records.isEmpty {
-                            EmptyState(icon: "🌱", title: "还没有记录")
-                        } else {
-                            VStack(spacing: 0) {
-                                ForEach(Array(records.prefix(8).enumerated()), id: \.element.id) { index, record in
-                                    RecordLine(record: record, showMember: false)
-                                        .padding(.vertical, 8)
-                                    if index < min(7, records.count - 1) {
-                                        Divider().overlay(theme.ink.opacity(0.06))
-                                    }
+                if !records.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("最近 8 条")
+                            .font(.xgf(11.5, .semibold))
+                            .foregroundStyle(theme.inkSecondary)
+                        ScrollView {
+                            VStack(spacing: 8) {
+                                ForEach(records) { record in
+                                    RecordLine(record: record)
                                 }
                             }
-                            .padding(.horizontal, Metric.cardPadding)
-                            .padding(.vertical, 4)
-                            .glassCard()
                         }
+                        .frame(maxHeight: 220)
                     }
                 }
-                .padding(.horizontal, Metric.gutter)
-                .padding(.top, 6)
-                .padding(.bottom, 28)
             }
-            .scrollIndicators(.hidden)
         }
-        .sheet(isPresented: $adjust) {
-            AdjustSheet(member: member)
+        .sheet(isPresented: $showAdjust) {
+            AdjustSheet(store: store, member: member)
                 .presentationDetents([.height(420)])
-                .presentationDragIndicator(.hidden)
                 .presentationBackground(.clear)
         }
-        .sheet(isPresented: $makeup) {
-            MakeupSheet(member: member)
+        .sheet(isPresented: $showMakeup) {
+            MakeupSheet(store: store, member: member)
                 .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
                 .presentationBackground(.clear)
         }
     }
 
-    private func metricBox(_ label: String, value: String) -> some View {
-        VStack(spacing: 2) {
+    private var pendingCount: Int {
+        (store.snapshot?.pendingRecords() ?? []).filter { $0.memberId == member.id }.count
+    }
+
+    private func infoCell(title: String, value: String) -> some View {
+        VStack(spacing: 3) {
             Text(value)
-                .font(.xgf(19, .bold))
+                .font(.xgf(16, .bold))
                 .foregroundStyle(theme.ink)
-            Text(label)
+            Text(title)
                 .font(.xgf(10.5))
                 .foregroundStyle(theme.inkTertiary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: Metric.radiusSmall, style: .continuous)
-                .fill(theme.ink.opacity(0.05))
-        )
     }
 }
 
 // MARK: - 任务编辑
 
 struct TaskEditSheet: View {
+    @ObservedObject var store: SessionStore
     let task: ChoreTask?
 
-    @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name = ""
-    @State private var icon = "🧹"
-    @State private var cat: Category = .chore
-    @State private var points = 2
-    @State private var repeatRule: RepeatRule = .daily
-    @State private var forceApproval = false
-    @State private var working = false
-    @State private var confirmDelete = false
+    @State private var name: String
+    @State private var icon: String
+    @State private var cat: Category
+    @State private var points: Int
+    @State private var repeatRule: RepeatRule
+    @State private var forceApproval: Bool
+    @State private var busy = false
+    @State private var showDeleteConfirm = false
 
-    private let icons = ["🧹", "🗑️", "🧺", "🍽️", "📚", "✏️", "🚿", "🦷", "🐕", "🌱", "🛏️", "🧸", "🎒", "🧴", "🚲", "🍚"]
+    private let emojiChoices = ["🧹", "🪥", "🛏️", "🎒", "📘", "✍️", "🧼", "🗑️", "🪴", "🧸", "🥢", "👕", "🎨", "🎹", "🏃", "⭐"]
+
+    init(store: SessionStore, task: ChoreTask?) {
+        self.store = store
+        self.task = task
+        _name = State(initialValue: task?.name ?? "")
+        _icon = State(initialValue: task?.icon ?? "🧹")
+        _cat = State(initialValue: Category(rawValue: task?.cat ?? "chore") ?? .chore)
+        _points = State(initialValue: task?.points ?? 1)
+        _repeatRule = State(initialValue: RepeatRule(rawValue: task?.repeatRule ?? "daily") ?? .daily)
+        _forceApproval = State(initialValue: task?.forceApproval ?? false)
+    }
+
+    private var valid: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !icon.isEmpty
+    }
 
     var body: some View {
-        SheetShell(title: task == nil ? "新建任务" : "修改任务") {
+        SheetShell(title: task == nil ? "加一件事" : "改这件事") {
             ScrollView {
-                VStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("挑个图标")
-                            .font(.xgf(11.5, .semibold))
-                            .foregroundStyle(theme.inkTertiary)
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 7) {
-                                ForEach(icons, id: \.self) { emoji in
-                                    Button {
-                                        icon = emoji
-                                    } label: {
-                                        Text(emoji)
-                                            .font(.system(size: 20))
-                                            .frame(width: 40, height: 40)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                                    .fill(icon == emoji ? theme.accent.opacity(0.18) : theme.ink.opacity(0.05))
-                                            )
-                                    }
-                                    .buttonStyle(PressableStyle())
+                VStack(spacing: 14) {
+                    HStack(spacing: 10) {
+                        FieldBox {
+                            TextField("图标", text: $icon)
+                                .frame(width: 40)
+                                .multilineTextAlignment(.center)
+                                .onChange(of: icon) { _, value in
+                                    if value.count > 2 { icon = String(value.prefix(2)) }
                                 }
-                            }
-                            .padding(.horizontal, 1)
                         }
-                        .scrollIndicators(.hidden)
+                        FieldBox {
+                            TextField("比如：自己收拾书包", text: $name)
+                                .onChange(of: name) { _, value in
+                                    if value.count > 24 { name = String(value.prefix(24)) }
+                                }
+                        }
                     }
 
-                    FieldBox(label: "任务名称") {
-                        TextField("比如：自己整理书桌", text: $name)
-                            .onChange(of: name) { _, value in
-                                if value.count > 24 {
-                                    name = String(value.prefix(24))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            ForEach(emojiChoices, id: \.self) { item in
+                                Button {
+                                    icon = item
+                                } label: {
+                                    Text(item)
+                                        .font(.system(size: 18))
+                                        .frame(width: 36, height: 36)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(icon == item ? theme.accent.opacity(0.18) : theme.surface.opacity(0.7))
+                                        )
                                 }
+                                .buttonStyle(PressableStyle())
                             }
+                        }
+                        .padding(.vertical, 2)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("分类")
                             .font(.xgf(11.5, .semibold))
-                            .foregroundStyle(theme.inkTertiary)
-                        HStack(spacing: 0) {
-                            ForEach(Category.allCases, id: \.self) { item in
-                                Button {
-                                    cat = item
-                                } label: {
-                                    Text(item.title)
-                                        .font(.xgf(12, .medium))
-                                        .foregroundStyle(cat == item ? theme.onAccent : theme.inkSecondary)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                                .fill(cat == item ? theme.accent : Color.clear)
-                                        )
-                                }
-                                .buttonStyle(.plain)
+                            .foregroundStyle(theme.inkSecondary)
+                        Picker("分类", selection: $cat) {
+                            ForEach(Category.allCases) { item in
+                                Text(item.label).tag(item)
                             }
                         }
-                        .padding(3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(theme.ink.opacity(0.06))
-                        )
+                        .pickerStyle(.segmented)
                     }
 
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("分值")
-                                .font(.xgf(11.5, .semibold))
-                                .foregroundStyle(theme.inkTertiary)
-                            Stepper(value: $points, in: 1...50) {
-                                Text("\(points) 分")
-                                    .font(.xgf(13, .medium))
-                                    .foregroundStyle(theme.ink)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                RoundedRectangle(cornerRadius: Metric.radiusSmall, style: .continuous)
-                                    .fill(theme.ink.opacity(0.05))
-                            )
-                        }
+                    HStack {
+                        Text("分值")
+                            .font(.xgf(13, .medium))
+                            .foregroundStyle(theme.ink)
+                        Spacer()
+                        Text("\(points) 分")
+                            .font(.xgf(14, .bold))
+                            .foregroundStyle(theme.accent)
+                            .contentTransition(.numericText())
+                    }
+                    Stepper("分值", value: $points, in: 1...50)
+                        .labelsHidden()
+                        .tint(theme.accent)
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("重复")
-                                .font(.xgf(11.5, .semibold))
-                                .foregroundStyle(theme.inkTertiary)
-                            HStack(spacing: 0) {
-                                ForEach(RepeatRule.allCases, id: \.self) { item in
-                                    Button {
-                                        repeatRule = item
-                                    } label: {
-                                        Text(item.title)
-                                            .font(.xgf(11.5, .medium))
-                                            .foregroundStyle(repeatRule == item ? theme.onAccent : theme.inkSecondary)
-                                            .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 7)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                    .fill(repeatRule == item ? theme.accent : Color.clear)
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("多久做一次")
+                            .font(.xgf(11.5, .semibold))
+                            .foregroundStyle(theme.inkSecondary)
+                        Picker("重复", selection: $repeatRule) {
+                            ForEach(RepeatRule.allCases) { item in
+                                Text(item.label).tag(item)
                             }
-                            .padding(3)
-                            .background(
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(theme.ink.opacity(0.06))
-                            )
                         }
+                        .pickerStyle(.segmented)
                     }
 
                     Toggle(isOn: $forceApproval) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("这个任务要单独确认")
-                                .font(.xgf(13.5, .medium))
-                                .foregroundStyle(theme.ink)
-                            Text("即使全局免审批，这一项也要你点了才算")
-                                .font(.xgf(11))
-                                .foregroundStyle(theme.inkTertiary)
-                        }
+                        Text("这件事要家长确认")
+                            .font(.xgf(13))
+                            .foregroundStyle(theme.ink)
                     }
                     .tint(theme.accent)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: Metric.radiusSmall, style: .continuous)
-                            .fill(theme.ink.opacity(0.05))
-                    )
 
-                    PrimaryButton(
-                        title: task == nil ? "加进清单" : "保存修改",
-                        enabled: !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                        busy: working
-                    ) {
-                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        working = true
-                        Task {
-                            do {
-                                try await store.saveTask(
-                                    task, name: trimmed, icon: icon, cat: cat,
-                                    points: points, repeatRule: repeatRule, forceApproval: forceApproval
-                                )
-                                working = false
-                                dismiss()
-                            } catch {
-                                working = false
-                            }
-                        }
+                    PrimaryButton(title: task == nil ? "加进清单" : "保存", enabled: valid, busy: busy) {
+                        save()
                     }
 
                     if task != nil {
                         Button {
-                            confirmDelete = true
+                            showDeleteConfirm = true
                         } label: {
-                            Text("删除这个任务")
-                                .font(.xgf(13.5, .medium))
+                            Text("删除这件事")
+                                .font(.xgf(12.5, .semibold))
                                 .foregroundStyle(theme.warn)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(
-                                    RoundedRectangle(cornerRadius: Metric.radiusMedium, style: .continuous)
-                                        .fill(theme.warn.opacity(0.10))
-                                )
+                                .padding(.vertical, 10)
+                                .glassSurface(cornerRadius: Metric.radiusSmall, tint: theme.warn.opacity(0.10))
                         }
                         .buttonStyle(PressableStyle())
                     }
                 }
-                .padding(.horizontal, Metric.gutter)
-                .padding(.top, 6)
-                .padding(.bottom, 28)
+                .padding(.bottom, 8)
             }
-            .scrollIndicators(.hidden)
         }
-        .onAppear(perform: hydrate)
-        .confirmationDialog(
-            "删掉就不能恢复了",
-            isPresented: $confirmDelete,
-            titleVisibility: .visible
-        ) {
+        .alert("删除后这条清单就没了", isPresented: $showDeleteConfirm) {
             Button("删除", role: .destructive) {
                 guard let task else { return }
                 Task {
                     await store.deleteTask(task)
-                    dismiss()
+                    await MainActor.run { dismiss() }
                 }
             }
-            Button("取消", role: .cancel) { }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("如果已经有记录，服务端会拒绍删除，避免历史断档。")
         }
     }
 
-    private func hydrate() {
-        guard let task else { return }
-        name = task.name
-        icon = task.icon
-        cat = task.cat
-        points = task.points
-        repeatRule = task.repeatRule
-        forceApproval = task.forceApproval
+    private func save() {
+        busy = true
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                try await store.saveTask(
+                    task, name: trimmed, icon: icon, cat: cat,
+                    points: points, repeatRule: repeatRule, forceApproval: forceApproval
+                )
+                await MainActor.run {
+                    busy = false
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run { busy = false }
+            }
+        }
     }
 }
 
 // MARK: - 奖励编辑
 
 struct RewardEditSheet: View {
+    @ObservedObject var store: SessionStore
     let reward: Reward?
 
-    @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name = ""
-    @State private var icon = "🎁"
-    @State private var cost = 10
-    @State private var working = false
-    @State private var confirmDelete = false
+    @State private var name: String
+    @State private var icon: String
+    @State private var cost: Int
+    @State private var busy = false
+    @State private var showDeleteConfirm = false
 
-    private let icons = ["🎁", "🍦", "🍿", "🎮", "📺", "🍫", "🎈", "🚲", "🎬", "🧩", "🐣", "🍭"]
+    private let emojiChoices = ["🎁", "🍦", "🎬", "🎮", "📚", "🍪", "🚲", "🎡", "🧩", "🎨"]
+
+    init(store: SessionStore, reward: Reward?) {
+        self.store = store
+        self.reward = reward
+        _name = State(initialValue: reward?.name ?? "")
+        _icon = State(initialValue: reward?.icon ?? "🎁")
+        _cost = State(initialValue: reward?.cost ?? 10)
+    }
+
+    private var valid: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && cost > 0
+    }
 
     var body: some View {
-        SheetShell(title: reward == nil ? "新建奖励" : "修改奖励") {
-            ScrollView {
-                VStack(spacing: 16) {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 7) {
-                            ForEach(icons, id: \.self) { emoji in
-                                Button {
-                                    icon = emoji
-                                } label: {
-                                    Text(emoji)
-                                        .font(.system(size: 21))
-                                        .frame(width: 42, height: 42)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                                .fill(icon == emoji ? theme.accent.opacity(0.18) : theme.ink.opacity(0.05))
-                                        )
-                                }
-                                .buttonStyle(PressableStyle())
-                            }
-                        }
-                        .padding(.horizontal, 1)
+        SheetShell(title: reward == nil ? "加一个奖励" : "改这个奖励") {
+            VStack(spacing: 14) {
+                HStack(spacing: 10) {
+                    FieldBox {
+                        TextField("图标", text: $icon)
+                            .frame(width: 40)
+                            .multilineTextAlignment(.center)
                     }
-                    .scrollIndicators(.hidden)
-
-                    FieldBox(label: "奖励名称") {
-                        TextField("比如：看一集动画", text: $name)
+                    FieldBox {
+                        TextField("比如：看动画片 15 分钟", text: $name)
                             .onChange(of: name) { _, value in
-                                if value.count > 24 {
-                                    name = String(value.prefix(24))
-                                }
+                                if value.count > 24 { name = String(value.prefix(24)) }
                             }
-                    }
-
-                    FieldBox(label: "花费分数") {
-                        Stepper(value: $cost, in: 1...200, step: 1) {
-                            Text("\(cost) 分")
-                                .font(.xgf(14, .medium))
-                                .foregroundStyle(theme.ink)
-                        }
-                    }
-
-                    PrimaryButton(
-                        title: reward == nil ? "加进奖励" : "保存修改",
-                        enabled: !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                        busy: working
-                    ) {
-                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        working = true
-                        Task {
-                            do {
-                                try await store.saveReward(reward, name: trimmed, icon: icon, cost: cost)
-                                working = false
-                                dismiss()
-                            } catch {
-                                working = false
-                            }
-                        }
-                    }
-
-                    if reward != nil {
-                        Button {
-                            confirmDelete = true
-                        } label: {
-                            Text("删除这个奖励")
-                                .font(.xgf(13.5, .medium))
-                                .foregroundStyle(theme.warn)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(
-                                    RoundedRectangle(cornerRadius: Metric.radiusMedium, style: .continuous)
-                                        .fill(theme.warn.opacity(0.10))
-                                )
-                        }
-                        .buttonStyle(PressableStyle())
                     }
                 }
-                .padding(.horizontal, Metric.gutter)
-                .padding(.top, 6)
-                .padding(.bottom, 28)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(emojiChoices, id: \.self) { item in
+                            Button {
+                                icon = item
+                            } label: {
+                                Text(item)
+                                    .font(.system(size: 18))
+                                    .frame(width: 36, height: 36)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(icon == item ? theme.accent.opacity(0.18) : theme.surface.opacity(0.7))
+                                    )
+                            }
+                            .buttonStyle(PressableStyle())
+                        }
+                    }
+                }
+
+                HStack {
+                    Text("需要多少分")
+                        .font(.xgf(13, .medium))
+                        .foregroundStyle(theme.ink)
+                    Spacer()
+                    Text("\(cost) 分")
+                        .font(.xgf(14, .bold))
+                        .foregroundStyle(theme.accent)
+                        .contentTransition(.numericText())
+                }
+                Stepper("分数", value: $cost, in: 1...999, step: 5)
+                    .labelsHidden()
+                    .tint(theme.accent)
+
+                PrimaryButton(title: reward == nil ? "加进奖励" : "保存", enabled: valid, busy: busy) {
+                    save()
+                }
+
+                if reward != nil {
+                    Button {
+                        showDeleteConfirm = true
+                    } label: {
+                        Text("删除这个奖励")
+                            .font(.xgf(12.5, .semibold))
+                            .foregroundStyle(theme.warn)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .glassSurface(cornerRadius: Metric.radiusSmall, tint: theme.warn.opacity(0.10))
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+                Spacer(minLength: 0)
             }
-            .scrollIndicators(.hidden)
         }
-        .onAppear(perform: hydrate)
-        .confirmationDialog(
-            "删掉就不能恢复了",
-            isPresented: $confirmDelete,
-            titleVisibility: .visible
-        ) {
+        .alert("删除后这个奖励就没了", isPresented: $showDeleteConfirm) {
             Button("删除", role: .destructive) {
                 guard let reward else { return }
                 Task {
                     await store.deleteReward(reward)
-                    dismiss()
+                    await MainActor.run { dismiss() }
                 }
             }
-            Button("取消", role: .cancel) { }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("已经兑换过的奖励服务端会拒绍删除。")
         }
     }
 
-    private func hydrate() {
-        guard let reward else { return }
-        name = reward.name
-        icon = reward.icon
-        cost = reward.cost
+    private func save() {
+        busy = true
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                try await store.saveReward(reward, name: trimmed, icon: icon, cost: cost)
+                await MainActor.run {
+                    busy = false
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run { busy = false }
+            }
+        }
     }
 }
 
-// MARK: - 孩子编辑
+// MARK: - 孩子档案编辑
 
 struct MemberEditSheet: View {
+    @ObservedObject var store: SessionStore
     let member: Member?
 
-    @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name = ""
-    @State private var avatar = "🙂"
-    @State private var working = false
-    @State private var confirmDelete = false
+    @State private var name: String
+    @State private var avatar: String
+    @State private var busy = false
+    @State private var showDeleteConfirm = false
 
-    private let avatars = ["🙂", "😄", "🦊", "🐱", "🐰", "🐯", "🌻", "🚀", "🍀", "⭐️", "🐼", "🦁"]
+    private let avatars = ["🐣", "🐰", "🐻", "🦊", "🐼", "🐯", "🐸", "🦄", "🐶", "🐱"]
+
+    init(store: SessionStore, member: Member?) {
+        self.store = store
+        self.member = member
+        _name = State(initialValue: member?.name ?? "")
+        _avatar = State(initialValue: member?.avatar ?? "🐣")
+    }
+
+    private var valid: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        SheetShell(title: member == nil ? "添加孩子" : "修改资料") {
-            ScrollView {
-                VStack(spacing: 16) {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(avatars, id: \.self) { emoji in
-                                Button {
-                                    avatar = emoji
-                                } label: {
-                                    Text(emoji)
-                                        .font(.system(size: 24))
-                                        .frame(width: 48, height: 48)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                                .fill(avatar == emoji ? theme.accent.opacity(0.18) : theme.ink.opacity(0.05))
-                                        )
-                                }
-                                .buttonStyle(PressableStyle())
-                            }
+        SheetShell(title: member == nil ? "加一个孩子" : "改这个孩子") {
+            VStack(spacing: 14) {
+                FieldBox {
+                    TextField("孩子叫什么", text: $name)
+                        .onChange(of: name) { _, value in
+                            if value.count > 12 { name = String(value.prefix(12)) }
                         }
-                        .padding(.horizontal, 1)
-                    }
-                    .scrollIndicators(.hidden)
+                }
 
-                    FieldBox(label: "名字") {
-                        TextField("孩子叫什么", text: $name)
-                            .onChange(of: name) { _, value in
-                                if value.count > 12 {
-                                    name = String(value.prefix(12))
-                                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(avatars, id: \.self) { item in
+                            Button {
+                                avatar = item
+                            } label: {
+                                Text(item)
+                                    .font(.system(size: 20))
+                                    .frame(width: 40, height: 40)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .fill(avatar == item ? theme.accent.opacity(0.18) : theme.surface.opacity(0.7))
+                                    )
                             }
-                    }
-
-                    PrimaryButton(
-                        title: member == nil ? "添加" : "保存修改",
-                        enabled: !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                        busy: working
-                    ) {
-                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        working = true
-                        Task {
-                            do {
-                                try await store.saveMember(member, name: trimmed, avatar: avatar)
-                                working = false
-                                dismiss()
-                            } catch {
-                                working = false
-                            }
+                            .buttonStyle(PressableStyle())
                         }
-                    }
-
-                    if member != nil {
-                        Button {
-                            confirmDelete = true
-                        } label: {
-                            Text("移出这个孩子")
-                                .font(.xgf(13.5, .medium))
-                                .foregroundStyle(theme.warn)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(
-                                    RoundedRectangle(cornerRadius: Metric.radiusMedium, style: .continuous)
-                                        .fill(theme.warn.opacity(0.10))
-                                )
-                        }
-                        .buttonStyle(PressableStyle())
                     }
                 }
-                .padding(.horizontal, Metric.gutter)
-                .padding(.top, 6)
-                .padding(.bottom, 28)
+
+                PrimaryButton(title: member == nil ? "加进来" : "保存", enabled: valid, busy: busy) {
+                    save()
+                }
+
+                if member != nil {
+                    Button {
+                        showDeleteConfirm = true
+                    } label: {
+                        Text("删除这个档案")
+                            .font(.xgf(12.5, .semibold))
+                            .foregroundStyle(theme.warn)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .glassSurface(cornerRadius: Metric.radiusSmall, tint: theme.warn.opacity(0.10))
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+                Spacer(minLength: 0)
             }
-            .scrollIndicators(.hidden)
         }
-        .onAppear(perform: hydrate)
-        .confirmationDialog(
-            "移出后这个孩子的记录也会一起删掉",
-            isPresented: $confirmDelete,
-            titleVisibility: .visible
-        ) {
-            Button("移出", role: .destructive) {
+        .alert("删除这个孩子档案？", isPresented: $showDeleteConfirm) {
+            Button("删除", role: .destructive) {
                 guard let member else { return }
                 Task {
                     await store.deleteMember(member)
-                    dismiss()
+                    await MainActor.run { dismiss() }
                 }
             }
-            Button("取消", role: .cancel) { }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("至少留一个档案；已有记录的孩子删不掉，改名字就行。")
         }
     }
 
-    private func hydrate() {
-        guard let member else { return }
-        name = member.name
-        avatar = member.avatar
+    private func save() {
+        busy = true
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                try await store.saveMember(member, name: trimmed, avatar: avatar)
+                await MainActor.run {
+                    busy = false
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run { busy = false }
+            }
+        }
     }
 }
