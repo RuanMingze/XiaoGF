@@ -22,7 +22,8 @@
 ## 二、目录
 
 ```
-SmallPoints.xcodeproj/         手写工程文件（objectVersion 56），两个 target
+SmallPoints.xcodeproj/         由 Scripts/gen_pbxproj.py 生成的工程文件（objectVersion 56），两个 target
+                                project.pbxproj 不入库，克隆后先跑一次脚本再打开
 Shared/                        两个 App 共用：模型、网络、玻璃、组件、会话
   Models.swift                 与后端 JSON 一一对应的 Codable 模型
   APIClient.swift              无状态 REST 客户端，Bearer 鉴权
@@ -42,7 +43,6 @@ Scripts/
   check_project.py             工程结构与「无 WebView」自检
   lint_swift.py                括号、全角标点等轻量检查
   build-unsigned-ipa.sh        macOS 上出两个未签名 ipa
-  make_icon.py                 纯标准库生成两个 1024 图标
 .github/workflows/
   ios-unsigned-build.yml       GitHub Actions：自检 + 构建 + 上传 ipa
 ```
@@ -51,7 +51,7 @@ Scripts/
 
 ### 路径 A：GitHub Actions（本机没有 Mac 时唯一的闭环）
 
-推代码到 `main` 触发，或在 Actions 页手动 `Run workflow`：
+推代码到 `main` 触发，或在 Actions 页手动 `Run workflow`。workflow 每一步都先跑 `gen_pbxproj.py` 生成工程、再跑 `make_icon.py` 生成图标，然后才校验与编译：
 
 - `runner` 输入：`macos-15`（Xcode 16，无液态玻璃）或 `macos-26`（Xcode 26，真液态玻璃）
 - 产物：`xiaogongfen-parent-unsigned.ipa`、`xiaogongfen-child-unsigned.ipa`，在本次运行的 Artifacts 里
@@ -60,8 +60,12 @@ Scripts/
 
 ```bash
 cd 小工分-iOS
+python3 Scripts/gen_pbxproj.py
+python3 Scripts/make_icon.py
 bash Scripts/build-unsigned-ipa.sh
 ```
+
+前两步必须执行：工程文件与 1024 图标都由脚本生成，仓库里没有二进制与 pbxproj，直接 `open SmallPoints.xcodeproj` 会打不开。
 
 脚本会先用 `xcrun --sdk iphoneos --show-sdk-version` 判断 SDK 是否 >= 26，再决定是否降级材质；随后以 `CODE_SIGNING_ALLOWED=NO` 编出两个 `.app`，装进 `Payload/` 压成 ipa，放在 `dist/`。
 

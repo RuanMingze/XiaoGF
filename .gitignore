@@ -10,3 +10,6 @@ __pycache__/
 
 # 图标由 Scripts/make_icon.py 在构建前生成，不入库
 Resources/*/Assets.xcassets/AppIcon.appiconset/*.png
+
+# 工程文件由 Scripts/gen_pbxproj.py 生成，不入库
+SmallPoints.xcodeproj/project.pbxproj
