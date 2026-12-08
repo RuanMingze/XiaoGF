@@ -1,0 +1,109 @@
+name: iOS 未签名 IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.swift"
+      - "SmallPoints.xcodeproj/**"
+      - "Resources/**"
+      - "Scripts/**"
+      - ".github/workflows/**"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner 标签（Xcode 26 用 macos-26；默认 macos-15 会自动降级材质）"
+        required: false
+        default: macos-15
+      skip_lint:
+        description: "跳过工程自检"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: 工程自检
+    if: ${{ !inputs.skip_lint }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 生成工程文件
+        run: python3 Scripts/gen_pbxproj.py
+
+      - name: 生成应用图标
+        run: python3 Scripts/make_icon.py
+
+      - name: 校验 pbxproj、资源、以及是否存在网页容器
+        run: python3 Scripts/check_project.py
+
+      - name: 括号与全角标点检查
+        run: python3 Scripts/lint_swift.py
+
+      - name: 确认全工程没有 WebKit 引用
+        run: |
+          if grep -rnE "WKWebView|UIWebView|import WebKit|SFSafariViewController" --include="*.swift" .; then
+            echo "发现网页容器痕迹，构建终止" >&2
+            exit 1
+          fi
+          echo "已确认：全部界面为原生 SwiftUI 组件"
+
+  build:
+    name: 构建未签名 ipa
+    needs: lint
+    if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
+    timeout-minutes: 40
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 生成工程文件
+        run: python3 Scripts/gen_pbxproj.py
+
+      - name: 生成应用图标
+        run: python3 Scripts/make_icon.py
+
+      - name: 打印工具链
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          swift --version
+
+      - name: 构建两个未签名 ipa
+        run: bash Scripts/build-unsigned-ipa.sh
+
+      - name: 检查产物
+        run: |
+          ls -lh dist
+          for ipa in dist/*.ipa; do
+            unzip -l "$ipa" | grep -E "Payload|Info.plist" | head -5
+          done
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaogongfen-unsigned-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 上传构建日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build/Logs/**
+          if-no-files-found: ignore
+          retention-days: 7
