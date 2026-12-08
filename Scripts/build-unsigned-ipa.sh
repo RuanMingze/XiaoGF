@@ -35,7 +35,7 @@ else
 fi
 
 rm -rf "$BUILD_DIR" "$DIST_DIR"
-mkdir -p "$DIST_DIR"
+mkdir -p "$BUILD_DIR" "$DIST_DIR"
 
 package_target () {
   local scheme="$1"
