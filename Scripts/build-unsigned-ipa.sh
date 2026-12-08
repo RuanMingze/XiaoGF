@@ -42,6 +42,7 @@ package_target () {
   local ipa_name="$2"
 
   echo "==> 构建 ${scheme}"
+  set +e
   xcodebuild \
     -project "$PROJECT" \
     -scheme "$scheme" \
@@ -54,7 +55,14 @@ package_target () {
     CODE_SIGN_ENTITLEMENTS="" \
     ENABLE_BITCODE=NO \
     OTHER_SWIFT_FLAGS="$SWIFT_EXTRA_FLAGS" \
-    build
+    build 2>&1 | tee "${BUILD_DIR}/xcodebuild-${scheme}.log"
+  local rc=${PIPESTATUS[0]}
+  set -e
+  if [ "${rc}" -ne 0 ]; then
+    echo "xcodebuild 失败（${scheme}，退出码 ${rc}）。关键错误行：" >&2
+    grep -nE "error:|The following build commands failed|ProcessInfoPlistFile|warning: " "${BUILD_DIR}/xcodebuild-${scheme}.log" | tail -n 40 >&2
+    exit "${rc}"
+  fi
 
   local app_path="${BUILD_DIR}/Build/Products/${CONFIG}-iphoneos/${scheme}.app"
   if [ ! -d "$app_path" ]; then

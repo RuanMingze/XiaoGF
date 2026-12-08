@@ -90,6 +90,17 @@ jobs:
       - name: 构建两个未签名 ipa
         run: bash Scripts/build-unsigned-ipa.sh
 
+      - name: 失败摘要
+        if: failure()
+        run: |
+          for f in build/xcodebuild-*.log; do
+            [ -e "$f" ] || continue
+            echo "#### $(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -nE "error:|The following build commands failed|ProcessInfoPlistFile" -A3 "$f" | tail -n 60 >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: 检查产物
         run: |
           ls -lh dist
@@ -110,6 +121,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-logs
-          path: build/Logs/**
+          path: |
+            build/Logs/**
+            build/xcodebuild-*.log
           if-no-files-found: ignore
           retention-days: 7
