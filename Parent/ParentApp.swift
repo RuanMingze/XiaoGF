@@ -7,48 +7,96 @@ struct ParentApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ParentRootView()
+            ParentRootView(store: store)
                 .environmentObject(store)
-                .environment(\.theme, Theme(name: store.settings.theme))
-                .preferredColorScheme(nil)
+                .environment(\.theme, Theme.of(store.settings.themeName))
+                .preferredColorScheme(store.settings.themeName == .dark ? .dark : .light)
         }
     }
 }
 
 struct ParentRootView: View {
-    @EnvironmentObject private var store: SessionStore
+    @ObservedObject var store: SessionStore
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        Group {
+        ZStack(alignment: .top) {
+            AppBackground()
+
             if store.isSignedIn {
-                ParentTabs()
+                ParentTabs(store: store)
             } else {
-                LoginView(role: .admin)
+                LoginView(store: store)
+            }
+
+            if let banner = store.banner {
+                BannerView(banner: banner)
+                    .padding(.top, 6)
+                    .zIndex(2)
             }
         }
-        .tint(Theme(name: store.settings.theme).accent)
-        .animation(.easeInOut(duration: 0.22), value: store.isSignedIn)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: store.banner?.id)
+        .task {
+            if store.isSignedIn {
+                await store.refresh(showErrors: false)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            guard store.isSignedIn else { return }
+            Task { await store.refresh(showErrors: false) }
+        }
     }
 }
 
 private struct ParentTabs: View {
-    @EnvironmentObject private var store: SessionStore
+    @ObservedObject var store: SessionStore
     @Environment(\.theme) private var theme
+    @State private var selection: Tab = .dashboard
+
+    enum Tab: Hashable {
+        case dashboard
+        case approval
+        case tasks
+        case rewards
+        case members
+    }
+
+    private var pending: Int { store.pendingCount() }
 
     var body: some View {
-        TabView {
-            DashboardView()
-                .tabItem { Label("总览", systemImage: "square.grid.2x2") }
-            ApprovalView()
-                .tabItem { Label("审批", systemImage: "checkmark.seal") }
-                .badge(store.pendingCount())
-            TasksManageView()
-                .tabItem { Label("清单", systemImage: "list.bullet") }
-            RewardsManageView()
-                .tabItem { Label("奖励", systemImage: "gift") }
-            MembersManageView()
-                .tabItem { Label("孩子", systemImage: "person.2") }
+        TabView(selection: $selection) {
+            DashboardView(store: store)
+                .tabItem {
+                    Label("总览", systemImage: "square.grid.2x2.fill")
+                }
+                .tag(Tab.dashboard)
+
+            ApprovalView(store: store)
+                .tabItem {
+                    Label("审批", systemImage: pending > 0 ? "checkmark.seal.fill" : "checkmark.seal")
+                }
+                .badge(pending)
+                .tag(Tab.approval)
+
+            TasksManageView(store: store)
+                .tabItem {
+                    Label("清单", systemImage: "checklist")
+                }
+                .tag(Tab.tasks)
+
+            RewardsManageView(store: store)
+                .tabItem {
+                    Label("奖励", systemImage: "gift.fill")
+                }
+                .tag(Tab.rewards)
+
+            MembersManageView(store: store)
+                .tabItem {
+                    Label("孩子", systemImage: "person.2.fill")
+                }
+                .tag(Tab.members)
         }
-        .background(theme.background)
+        .tint(theme.accent)
+        .background(theme.background.opacity(0.001))
     }
 }
