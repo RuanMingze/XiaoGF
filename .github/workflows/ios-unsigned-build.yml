@@ -39,8 +39,11 @@ jobs:
       - name: 取代码
         uses: actions/checkout@v4
 
-      - name: 生成工程文件
-        run: python3 Scripts/gen_pbxproj.py
+      - name: 生成 Xcode 工程
+        run: |
+          python3 Scripts/gen_pbxproj.py
+          test -f SmallPoints.xcodeproj/project.pbxproj
+          echo "pbxproj 已生成：$(wc -c < SmallPoints.xcodeproj/project.pbxproj) 字节"
 
       - name: 生成应用图标
         run: python3 Scripts/make_icon.py
@@ -69,8 +72,11 @@ jobs:
       - name: 取代码
         uses: actions/checkout@v4
 
-      - name: 生成工程文件
-        run: python3 Scripts/gen_pbxproj.py
+      - name: 生成 Xcode 工程
+        run: |
+          python3 Scripts/gen_pbxproj.py
+          test -f SmallPoints.xcodeproj/project.pbxproj
+          echo "pbxproj 已生成：$(wc -c < SmallPoints.xcodeproj/project.pbxproj) 字节"
 
       - name: 生成应用图标
         run: python3 Scripts/make_icon.py
