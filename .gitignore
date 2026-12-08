@@ -1,0 +1,12 @@
+build/
+dist/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcworkspace/xcuserdata/
+.DS_Store
+__pycache__/
+*.pyc
+
+# 图标由 Scripts/make_icon.py 在构建前生成，不入库
+Resources/*/Assets.xcassets/AppIcon.appiconset/*.png
