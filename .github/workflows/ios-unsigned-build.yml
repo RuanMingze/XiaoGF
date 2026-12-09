@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS runner 标签（Xcode 26 用 macos-26；默认 macos-15 会自动降级材质）"
+        description: "macOS runner 标签（默认 macos-26，带 Xcode 26 与液态玻璃 SDK；填 macos-15 会走 -DNO_LIQUID_GLASS 降级）"
         required: false
-        default: macos-15
+        default: macos-26
       skip_lint:
         description: "跳过工程自检"
         required: false
@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   lint:
@@ -66,7 +66,7 @@ jobs:
     name: 构建未签名 ipa
     needs: lint
     if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') }}
-    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - name: 取代码
@@ -100,21 +100,6 @@ jobs:
             grep -nE "error:|The following build commands failed|ProcessInfoPlistFile" -A3 "$f" | tail -n 60 >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
           done
-
-      - name: 回写失败日志
-        if: failure()
-        run: |
-          mkdir -p ci
-          : > ci/构建失败日志.txt
-          for f in build/xcodebuild-*.log; do
-            [ -e "$f" ] || continue
-            { echo "===== $(basename "$f") ====="; grep -nE "error:|The following build commands failed|ProcessInfoPlistFile" -A4 "$f" | tail -n 220; echo; echo "===== 日志尾部 60 行 ====="; tail -n 60 "$f"; } >> ci/构建失败日志.txt
-          done
-          git config user.name "ci-bot"
-          git config user.email "ci-bot@users.noreply.github.com"
-          git add ci/构建失败日志.txt
-          git commit -m "ci: 记录构建失败日志" || exit 0
-          git push
 
       - name: 检查产物
         run: |
