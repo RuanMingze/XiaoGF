@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   lint:
@@ -126,3 +126,13 @@ jobs:
             build/xcodebuild-*.log
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: 发布到 Release（覆盖最新）
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest-unsigned --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest-unsigned dist/*.ipa \
+            --title "最新未签名 IPA（latest）" \
+            --notes "由 GitHub Actions 于 $(date -u '+%Y-%m-%d %H:%M UTC') 构建，commit ${GITHUB_SHA:0:7}。产物未签名，需用 SideStore / AltStore / Sideloadly 自签后安装。"
